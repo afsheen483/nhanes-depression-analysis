@@ -12,7 +12,7 @@
 # VARIABLES REMOVED (high missingness):
 #   - CRP (69.9% missing)
 #   - Waist-hip ratio (63.9% missing)
-#   - RBC — hemoglobin retained as primary anemia marker
+#   - RBC — hemoglobin retained as primary anemia marker 
 #
 # VARIABLES RECODED:
 #   - marital_status  → marital_collapsed (3 categories)
@@ -46,7 +46,7 @@ library(car)
 # STEP 2: Load Data
 # ============================================================
 
-df <- read.csv("D:/GA & thesis/nhanes_dataset_final.csv")
+df <- read.csv("D:/GA & thesis/nhanes_dataset_primary.csv")
 cat("Total Rows:    ", nrow(df), "\n")
 cat("Total Columns: ", ncol(df), "\n")
 
@@ -426,13 +426,9 @@ cat("Suicidal %:    ",
     round(mean(depressed_only$suicidal, na.rm = TRUE) * 100, 2),
     "%\n")
 
-svy_suicidal <- svydesign(
-  ids     = ~SDMVPSU,
-  strata  = ~SDMVSTRA,
-  weights = ~WTMEC2YR,
-  nest    = TRUE,
-  data    = depressed_only
-)
+nhanes_design <- update(nhanes_design,
+                        suicidal = ifelse(suicide_q9 > 0, 1, 0))
+svy_suicidal <- subset(nhanes_design, depression_label == 1)
 cat("Suicidality survey design created!\n")
 
 

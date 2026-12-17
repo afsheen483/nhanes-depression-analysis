@@ -10,7 +10,7 @@
 #   Continuous variables:  svyttest()  — weighted t-test
 #   Categorical variables: svychisq() — weighted chi-square
 #
-# NOTE: Run all_models.R first to create df_clean,
+# NOTE: Run all_models.R first to create df_clean, 
 #       nhanes_design, and svy_suicidal in memory
 # ============================================================
 

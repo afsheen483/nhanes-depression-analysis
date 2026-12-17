@@ -9,7 +9,7 @@
 #          Originally developed for cancer prognosis;
 #          gaining traction in psychiatric literature
 #
-#   SIRI = (Neutrophil x Monocyte) / Lymphocyte
+#   SIRI = (Neutrophil x Monocyte) / Lymphocyte 
 #          Systemic Inflammation Response Index
 #          Captures chronic systemic inflammation
 #
@@ -92,6 +92,7 @@ depressed_only <- df_clean %>%
     !is.na(mlr_calc),   !is.na(sii_calc),
     !is.na(siri_calc),
     !is.na(age),        !is.na(race_label),
+    !is.na(sex_label),
     !is.na(education_collapsed), !is.na(income_ratio),
     !is.na(marital_collapsed),   !is.na(household_size),
     !is.na(bmi),        !is.na(hemoglobin)
@@ -111,13 +112,14 @@ cat("Non-Suicidal (0):", sum(depressed_only$suicidal == 0), "\n")
 # as it corresponds to the mobile examination center weights.
 # ============================================================
 
-svy_sui <- svydesign(
-  ids     = ~SDMVPSU,
-  strata  = ~SDMVSTRA,
-  weights = ~WTMEC2YR,
-  nest    = TRUE,
-  data    = depressed_only
+nhanes_design <- update(nhanes_design,
+                        nlr_calc  = neutrophil / lymphocyte,
+                        plr_calc  = platelet / lymphocyte,
+                        mlr_calc  = monocyte / lymphocyte,
+                        sii_calc  = (platelet * neutrophil) / lymphocyte,
+                        siri_calc = (neutrophil * monocyte) / lymphocyte
 )
+svy_sui <- subset(nhanes_design, SEQN %in% depressed_only$SEQN)
 
 cat("\nSurvey design ready!\n")
 
@@ -255,10 +257,10 @@ adjusted_results <- data.frame()
 for (m in markers) {
 
   formula_adj <- as.formula(paste0(
-    "suicidal ~ age + race_label +
+    "suicidal ~ age + sex_label + race_label +
      education_collapsed + income_ratio +
      marital_collapsed + household_size +
-     bmi + hemoglobin + platelet + ", m$var
+     bmi + hemoglobin + ", m$var
   ))
 
   model_adj <- svyglm(formula_adj,

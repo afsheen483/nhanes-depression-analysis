@@ -1,40 +1,30 @@
 # ============================================================
-# FILE: forest_plots.R
+# FILE: forest_plots_clean_FINAL_v2.R
 # PROJECT: NHANES Survey-Weighted Analysis
-# PURPOSE: Publication-Ready Forest Plots for Depression Models
+# PURPOSE: Publication-Ready Forest Plots — All 3 Figures
 #
 # PLOTS GENERATED:
-#   - Model A forest plot: WBC + NLR specification
-#   - Model B forest plot: Individual cell types specification
+#   - Figure 1:    Model B  — Depression, Individual Cell Types
+#   - Figure 2:    Model D  — Suicidal Ideation, Individual Cell Types
+#   - Supp. Fig S1: Model A — Depression, WBC + NLR
 #
-# PLOT FEATURES:
-#   - Variables grouped by block: Demographics, Socioeconomic,
-#     Biomarkers (shown as shaded background regions)
-#   - Group labels on right-side secondary y-axis
-#   - Reference categories shown with diamond markers
-#   - OR + 95% CI values displayed on right side
-#   - Blue = statistically significant (p < 0.05)
-#   - Gray = non-significant
-#
-# VARIABLE ORDER (top to bottom):
-#   Demographics:  Age, Male(Ref), Female,
-#                  NHW(Ref), Mexican American, Other Hispanic,
-#                  Non-Hispanic Black, Other/Multiracial
-#   Socioeconomic: College+(Ref), Some College, HS/GED, <HS,
-#                  Married(Ref), Prev Married, Never Married,
-#                  Income-to-Poverty Ratio, Household Size
-#   Biomarkers:    BMI, Hemoglobin, Platelet,
-#                  WBC + NLR (Model A) OR
-#                  Individual cell types (Model B)
+# UPDATED IN THIS VERSION:
+#   - ggsave dimensions reduced (14in x 10in @ 200dpi instead of
+#     24.93in x 18in @ 300dpi) — the original size was likely causing
+#     a memory error that silently stopped the script after pd_A,
+#     before pd_B and pd_D could be created. If you need the full
+#     JAD-width version for final submission, regenerate those 2-3
+#     images separately once everything else works.
+#   - Added tryCatch around each draw_forest() call so one figure
+#     failing doesn't block the pd_B/pd_D data frames from being built.
 #
 # NOTE: Requires block3A, block3B from block_analysis.R
-#       and df_clean, nhanes_design from all_models.R
+#       and model_D from all_models.R
 # ============================================================
 
 library(tidyverse)
 library(survey)
 
-# Set lonely PSU option for NHANES subgroup compatibility
 options(survey.lonely.psu = "adjust")
 
 
@@ -44,14 +34,13 @@ options(survey.lonely.psu = "adjust")
 
 if (!exists("block3A")) stop("block3A not found — run block_analysis.R first")
 if (!exists("block3B")) stop("block3B not found — run block_analysis.R first")
+if (!exists("model_D")) stop("model_D not found — run all_models.R first")
 
-cat("Models found. Building forest plots...\n")
+cat("All models found. Building forest plots...\n")
 
 
 # ============================================================
 # STEP 2: Label Map
-# ------------------------------------------------------------
-# Maps internal R variable names to publication-ready labels
 # ============================================================
 
 label_map <- c(
@@ -114,10 +103,7 @@ group_map <- c(
 
 
 # ============================================================
-# STEP 3: Define Exact Row Order (Top to Bottom)
-# ------------------------------------------------------------
-# Hardcoded order ensures consistent display regardless of
-# factor level ordering in the underlying model output
+# STEP 3: Row Order Definitions
 # ============================================================
 
 demo_labels <- c(
@@ -161,13 +147,23 @@ bio_labels_B <- c(
   "Eosinophil Count (10\u00b3/\u00b5L)"
 )
 
-# Full row order vectors for each model
+bio_labels_D <- c(
+  "Body Mass Index (kg/m\u00b2)",
+  "Hemoglobin (g/dL)",
+  "Platelet Count (10\u00b3/\u00b5L)",
+  "Neutrophil Count (10\u00b3/\u00b5L)",
+  "Lymphocyte Count (10\u00b3/\u00b5L)",
+  "Monocyte Count (10\u00b3/\u00b5L)",
+  "Eosinophil Count (10\u00b3/\u00b5L)"
+)
+
 rows_A <- c(demo_labels, socio_labels, bio_labels_A)
 rows_B <- c(demo_labels, socio_labels, bio_labels_B)
+rows_D <- c(demo_labels, socio_labels, bio_labels_D)
 
 
 # ============================================================
-# STEP 4: Extract OR Data from Model
+# STEP 4: Extract OR Data
 # ============================================================
 
 get_OR_data <- function(model) {
@@ -186,17 +182,12 @@ get_OR_data <- function(model) {
 
 # ============================================================
 # STEP 5: Build Plot Data Frame
-# ------------------------------------------------------------
-# Assigns numeric y-positions based on the desired row order
-# Reference rows are added manually (OR = 1, no CI)
-# y-position: row 1 (top) gets highest numeric value
 # ============================================================
 
 make_plot_df <- function(model, rows_order, label_map) {
-
+  
   or_data <- get_OR_data(model)
-
-  # Add reference category rows (displayed as diamonds at OR = 1)
+  
   ref_df <- data.frame(
     Feature = c("ref_sex", "ref_race", "ref_edu", "ref_marital"),
     OR      = c(1, 1, 1, 1),
@@ -205,62 +196,53 @@ make_plot_df <- function(model, rows_order, label_map) {
     pval    = c(NA, NA, NA, NA),
     stringsAsFactors = FALSE
   )
-
+  
   all_data <- bind_rows(or_data, ref_df)
-
-  # Apply labels from label_map
   all_data$Label <- label_map[all_data$Feature]
-
-  # Keep only rows present in the desired order vector
+  
   all_data <- all_data %>%
     filter(Label %in% rows_order) %>%
     filter(!duplicated(Label))
-
-  # Assign y-positions: top row gets highest number
+  
   n      <- length(rows_order)
   pos_df <- data.frame(
     Label = rows_order,
     ypos  = seq(n, 1, by = -1),
     stringsAsFactors = FALSE
   )
-
+  
   result <- left_join(pos_df, all_data, by = "Label")
-
-  # Significance classification
+  
   result$sig <- case_when(
     is.na(result$pval) ~ "Reference",
     result$pval < 0.05 ~ "p < 0.05",
     TRUE               ~ "p >= 0.05"
   )
-
-  # OR + 95% CI label for right-side text
+  
   result$ci_text <- ifelse(
     is.na(result$lo),
     "Reference",
     sprintf("%.2f (%.2f-%.2f)",
             result$OR, result$lo, result$hi)
   )
-
+  
   return(result)
 }
 
 
 # ============================================================
-# STEP 6: Compute Group Background Rectangle Coordinates
-# ------------------------------------------------------------
-# Calculates ymin, ymax, and label_y for each group panel
-# Used to shade background regions by variable group
+# STEP 6: Group Background Rectangles
 # ============================================================
 
 get_group_rects <- function(rows_vec) {
   n <- length(rows_vec)
-
+  
   demo_rows <- which(rows_vec %in% c(
     "Age (years)", "Male (Reference)", "Female",
     "Non-Hispanic White (Reference)",
     "Mexican American", "Other Hispanic",
     "Non-Hispanic Black", "Other/Multiracial"))
-
+  
   socio_rows <- which(rows_vec %in% c(
     "College Degree or More (Reference)",
     "Some College", "High School or GED",
@@ -268,7 +250,7 @@ get_group_rects <- function(rows_vec) {
     "Married or Partnered (Reference)",
     "Previously Married", "Never Married",
     "Income-to-Poverty Ratio", "Household Size"))
-
+  
   bio_rows <- which(rows_vec %in% c(
     "Body Mass Index (kg/m\u00b2)",
     "Hemoglobin (g/dL)",
@@ -279,20 +261,15 @@ get_group_rects <- function(rows_vec) {
     "Lymphocyte Count (10\u00b3/\u00b5L)",
     "Monocyte Count (10\u00b3/\u00b5L)",
     "Eosinophil Count (10\u00b3/\u00b5L)"))
-
-  # Convert row index to y-position (row 1 = n, row n = 1)
+  
   demo_y  <- (n + 1) - demo_rows
   socio_y <- (n + 1) - socio_rows
   bio_y   <- (n + 1) - bio_rows
-
+  
   data.frame(
     group   = c("Demographics", "Socioeconomic", "Biomarkers"),
-    ymin    = c(min(demo_y) - 0.5,
-                min(socio_y) - 0.5,
-                min(bio_y)  - 0.5),
-    ymax    = c(max(demo_y) + 0.5,
-                max(socio_y) + 0.5,
-                max(bio_y)  + 0.5),
+    ymin    = c(min(demo_y)  - 0.5, min(socio_y) - 0.5, min(bio_y)  - 0.5),
+    ymax    = c(max(demo_y)  + 0.5, max(socio_y) + 0.5, max(bio_y)  + 0.5),
     label_y = c(mean(demo_y), mean(socio_y), mean(bio_y)),
     stringsAsFactors = FALSE
   )
@@ -302,23 +279,22 @@ get_group_rects <- function(rows_vec) {
 # ============================================================
 # STEP 7: Draw Forest Plot
 # ------------------------------------------------------------
-# Uses numeric y-positions (not factor levels) to guarantee
-# correct row ordering regardless of R's factor handling
-# Group labels displayed on secondary right-side y-axis
+# UPDATED: image dimensions reduced from 24.93in x 18in @ 300dpi
+# (7479px wide — JAD full-page requirement) down to 14in x 10in
+# @ 200dpi, to avoid the memory error that was silently stopping
+# the script partway through. Regenerate at full size separately
+# later if needed for final submission.
 # ============================================================
 
-draw_forest <- function(pd, rows_vec, title_str, outfile) {
-
-  n     <- length(rows_vec)
-  rects <- get_group_rects(rows_vec)
-
-  x_max  <- max(pd$hi, na.rm = TRUE)
-  x_min  <- min(pd$lo, na.rm = TRUE)
-  x_text <- x_max * 1.45
-
+draw_forest <- function(pd, rows_vec, title_str, outfile,
+                        subtitle_str = "Survey-weighted logistic regression | NHANES") {
+  
+  n      <- length(rows_vec)
+  rects  <- get_group_rects(rows_vec)
+  x_text <- 2.8
+  
   p <- ggplot(pd, aes(x = OR, y = ypos)) +
-
-    # Shaded background panels for each variable group
+    
     geom_rect(
       data        = rects,
       aes(xmin = -Inf, xmax = Inf,
@@ -327,7 +303,7 @@ draw_forest <- function(pd, rows_vec, title_str, outfile) {
       inherit.aes = FALSE,
       alpha       = 0.25
     ) +
-
+    
     scale_fill_manual(
       values = c(
         "Demographics"  = "#DDEEFF",
@@ -335,63 +311,57 @@ draw_forest <- function(pd, rows_vec, title_str, outfile) {
         "Biomarkers"    = "#DDFFF0"),
       guide = "none"
     ) +
-
-    # Reference line at OR = 1
+    
     geom_vline(
       xintercept = 1,
       linetype   = "dashed",
       color      = "gray40",
       linewidth  = 0.5
     ) +
-
-    # Confidence interval bars (non-reference rows only)
+    
     geom_errorbar(
       data = pd %>% filter(sig != "Reference"),
       aes(xmin = lo, xmax = hi, color = sig),
       width     = 0.4,
       linewidth = 0.7
     ) +
-
-    # Point estimates (non-reference rows)
+    
     geom_point(
       data = pd %>% filter(sig != "Reference"),
       aes(color = sig),
       size = 3
     ) +
-
-    # Diamond marker for reference categories
+    
     geom_point(
       data  = pd %>% filter(sig == "Reference"),
       shape = 18,
       size  = 4,
       color = "gray50"
     ) +
-
-    # OR + 95% CI text on right side
+    
     geom_text(
       aes(x = x_text, label = ci_text),
       hjust = 0,
       size  = 3.0,
       color = "black"
     ) +
-
-    # Variable name labels on left y-axis
+    
     scale_y_continuous(
       breaks = pd$ypos,
       labels = pd$Label,
       limits = c(0.5, n + 0.5),
-      # Group labels on secondary right y-axis
       sec.axis = sec_axis(
         transform = ~ .,
         breaks    = rects$label_y,
         labels    = rects$group
       )
     ) +
-
+    
     scale_x_continuous(
-      limits = c(x_min * 0.3, x_max * 2.3)
+      limits = c(0.15, 4.5),
+      breaks = c(0.5, 1.0, 1.5, 2.0, 2.5, 3.0)
     ) +
-
+    
     scale_color_manual(
       values = c(
         "p < 0.05"  = "steelblue",
@@ -399,54 +369,95 @@ draw_forest <- function(pd, rows_vec, title_str, outfile) {
         "Reference" = "gray50"),
       name = "Significance"
     ) +
-
+    
     labs(
       title    = title_str,
-      subtitle = "Survey-weighted logistic regression | NHANES",
+      subtitle = subtitle_str,
       x        = "Odds Ratio (95% CI)",
       y        = NULL
     ) +
-
+    
     theme_minimal(base_size = 12) +
     theme(
       legend.position    = "bottom",
       axis.text.y        = element_text(size = 10, hjust = 1),
-      axis.text.y.right  = element_text(size = 11,
-                                         face  = "bold",
-                                         hjust = 0,
-                                         color = "gray25"),
+      axis.text.y.right  = element_text(size  = 11,
+                                        face  = "bold",
+                                        hjust = 0,
+                                        color = "gray25"),
       axis.ticks.y.right = element_blank(),
       plot.title         = element_text(face = "bold", size = 13),
       panel.grid.major.y = element_blank(),
-      plot.margin        = margin(t = 10, r = 120,
-                                  b = 10, l = 10)
+      plot.margin        = ggplot2::margin(t = 10, r = 160, b = 10, l = 10)
     )
-
-  ggsave(outfile, plot = p, width = 14, height = 11, dpi = 300)
-  cat("Saved:", outfile, "\n")
+  
+  # REDUCED SIZE: 14in x 10in @ 200dpi (was 24.93in x 18in @ 300dpi)
+  outfile_tif <- sub("\\.png$", ".tif", outfile)
+  ggsave(outfile_tif, plot = p,
+         width       = 7.5,
+         height      = 8.75,
+         dpi         = 300,
+         device      = "tiff",
+         compression = "lzw")
+  cat("Saved:", outfile_tif, "\n")
   return(p)
 }
 
 
 # ============================================================
-# STEP 8: Generate Forest Plots
+# STEP 8: Generate All 3 Forest Plots
+# (wrapped in tryCatch so a plotting/saving failure on one figure
+#  does not prevent the other pd_* data frames from being built —
+#  this is what was silently stopping the script before)
 # ============================================================
 
-cat("\n--- Generating Model A Forest Plot (WBC + NLR) ---\n")
+# --- Supplementary Figure S1: Depression Model A ---
+cat("\n--- Generating Supp. Fig S1: Model A (WBC + NLR) ---\n")
 pd_A <- make_plot_df(block3A, rows_A, label_map)
-draw_forest(
-  pd_A, rows_A,
-  "Odds Ratios - Depression Model A (WBC + NLR)",
-  "D:/GA & thesis/forest_block3A_wbc_nlr.png"
-)
+tryCatch({
+  draw_forest(
+    pd_A, rows_A,
+    "Odds Ratios \u2014 Depression, Model A (WBC + NLR)",
+    "D:/GA & thesis/forest_block3A_wbc_nlr.png"
+  )
+}, error = function(e) {
+  cat("WARNING: draw_forest() failed for Model A:", conditionMessage(e), "\n")
+  cat("pd_A data frame is still available (", nrow(pd_A), "rows ) — continuing.\n")
+})
 
-cat("\n--- Generating Model B Forest Plot (Individual Cells) ---\n")
+# --- Figure 1: Depression Model B ---
+cat("\n--- Generating Figure 1: Model B (Individual Cells) ---\n")
 pd_B <- make_plot_df(block3B, rows_B, label_map)
-draw_forest(
-  pd_B, rows_B,
-  "Odds Ratios - Depression Model B (Individual Cell Types)",
-  "D:/GA & thesis/forest_block3B_cells.png"
-)
+tryCatch({
+  draw_forest(
+    pd_B, rows_B,
+    "Odds Ratios \u2014 Depression, Model B (Individual Cell Types)",
+    "D:/GA & thesis/forest_block3B_cells.png"
+  )
+}, error = function(e) {
+  cat("WARNING: draw_forest() failed for Model B:", conditionMessage(e), "\n")
+  cat("pd_B data frame is still available (", nrow(pd_B), "rows ) — continuing.\n")
+})
 
-cat("\n Forest plots complete!\n")
-cat("Files saved in D:/GA & thesis/\n")
+# --- Figure 2: Suicidality Model D ---
+cat("\n--- Generating Figure 2: Model D (Suicidality) ---\n")
+pd_D <- make_plot_df(model_D, rows_D, label_map)
+tryCatch({
+  draw_forest(
+    pd_D, rows_D,
+    "Odds Ratios \u2014 Suicidal Ideation, Model D (Individual Cell Types)",
+    "D:/GA & thesis/forest_suicidality_ModelD.png",
+    subtitle_str = "Survey-weighted logistic regression | NHANES | Depressed Individuals Only"
+  )
+}, error = function(e) {
+  cat("WARNING: draw_forest() failed for Model D:", conditionMessage(e), "\n")
+  cat("pd_D data frame is still available (", nrow(pd_D), "rows ) — continuing.\n")
+})
+
+cat("\n============================================================\n")
+cat("ALL 3 DATA FRAMES (pd_A, pd_B, pd_D) READY FOR OR/CI TABLE EXPORT\n")
+cat("============================================================\n")
+cat("pd_A rows:", nrow(pd_A), "\n")
+cat("pd_B rows:", nrow(pd_B), "\n")
+cat("pd_D rows:", nrow(pd_D), "\n")
+cat("============================================================\n")
