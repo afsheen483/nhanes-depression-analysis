@@ -1,96 +1,133 @@
-# NHANES / All of Us Depression-Inflammation Study — Script Library
+# Inflammatory and Socioeconomic Predictors of Depression and Suicidal Ideation: NHANES 2005–2023
 
-All scripts from the project, saved so they can be re-run any time without
-re-writing from scratch. **Session note:** All of Us RStudio sessions lose
-all in-memory objects on restart (even if the notebook UI says "session
-restored") — check with `exists("analysis_data_v2")` before assuming your
-data is still loaded, and re-run the relevant script(s) from the top if not.
+**Authors:** Afsheen Afsheen, Tejaswi Manchikanti, Meiling Zhou, Kevin A. Maupin  
+**Institution:** Grand Valley State University (GVSU)  
+**Target Journal:** Journal of Affective Disorders  
 
 ---
 
-## File index & run order
+## Overview
 
-### 1. `01_AoU_Master_Pipeline.R`  (All of Us side)
-Run **top to bottom in a fresh AoU RStudio session** any time you need the
-AoU cohort, models, figures, or tables. Self-contained — only needs your
-AoU workbench credentials (already set in Part 0).
-Produces: `analysis_data_v2`, `model_a_full_v2`, `model_b_full_v2`,
-`suicidality_model_a/b`, plus these output files:
-- `Figure_AoU_Depression_BlockROC.png`
-- `Figure_AoU_Suicidality_BlockROC.png`
-- `Table_AoU_OR_CI_AllModels.csv`
-- `Table1_AllofUs_SampleCharacteristics.csv`
+This repository contains all R analysis code used in the manuscript:
 
-If you only need `analysis_data_v2` (e.g. to feed into script 05b), you can
-stop after **Part 5** — Parts 6–10 are for the full validation numbers,
-figures, and tables and take longer (BigQuery calls in Parts 1–2 are the
-slowest step).
+> *"Inflammatory and Socioeconomic Contributions to Depression and Suicidal Ideation: NHANES 2005–2023"*
 
-### 2. `02_NHANES_forest_plots_clean_v2.R`  (NHANES side)
-Run after your existing `all_models.R` and `block_analysis_clean.R`.
-Produces `pd_A`, `pd_B`, `pd_D` (data frames with OR/CI/p-value) and the
-forest plot JPGs, saved to `D:/GA & thesis/`.
-
-### 3. `03_NHANES_SIDE_COMPLETE_ADDITIONS.R`  (NHANES side)
-Run after script 02 (needs `pd_A`, `pd_B`, `pd_D` in memory) and after
-`block_analysis_clean.R` (needs `auc_b1`, `auc_b2`, `auc_b3A`).
-Produces:
-- `Table_NHANES_OR_CI_AllModels.csv`
-- `Figure_NHANES_Depression_BlockROC.png`
-- `Figure_NHANES_Suicidality_BlockROC.png`
-
-**→ Together, scripts 1–3 produce all 7 files for Prof Maupin's grant
-package.**
+We examined whether inflammatory blood markers (neutrophil count, hemoglobin, composite indices) predict depression and suicidal ideation in a nationally representative U.S. sample, and how much they add beyond socioeconomic predictors.
 
 ---
 
-## Cross-Cohort External Validation (supplementary / methodology work)
+## Data Source
 
-### Original version (80% NHANES train → 100% AoU test)
-- `04a_NHANES_side_train_export_80pct.R` — run on NHANES side, exports
-  `nhanes_trained_coefficients_for_external_validation.csv` to
-  `D:/GA & thesis/`. **Manually upload this CSV to the AoU workbench.**
-- `04b_AoU_side_external_validation_80pct.R` — run on AoU side after
-  uploading the CSV above (needs `analysis_data_v2`). Gave AUC 0.6768
-  (Model A) / 0.6784 (Model B).
+Data come from the **National Health and Nutrition Examination Survey (NHANES)**, a continuous CDC program producing nationally representative health estimates.
 
-### New version — Meiling's request (100% NHANES train → 100% AoU test)
-- `05a_NHANES_side_train_export_100pct.R` — same idea, but trains on the
-  **full** NHANES sample (no 80/20 split). Exports
-  `nhanes_trained_coefficients_100pct_for_external_validation.csv`.
-  **Manually upload this CSV to the AoU workbench.**
-- `05b_AoU_side_cross_cohort_100pct.R` — applies the 100%-trained
-  coefficients to 100% of AoU. Prints the new AUC and compares it to the
-  0.6768/0.6784 baseline. Also flags any AoU model terms with no matching
-  NHANES coefficient (relevant to the known "Non-Hispanic Asian" gap).
+- **Cycles used:** 2005–2006 through 2021–2023 (9 consecutive two-year cycles)
+- **Total participants:** 49,990
+- **Depressed individuals:** 4,658 (9.3%)
+- **Data access:** Publicly available at https://wwwn.cdc.gov/nchs/nhanes/
 
 ---
 
-## Naming update (per Meiling, for manuscript/abstract writing)
+## Repository Structure
 
-| Old name | New name |
-|---|---|
-| Internal Validation (NHANES 80/20) | **Internal Validation** (unchanged) |
-| External Validation 1 (AoU 80/20) | **Validation in an Independent Cohort** (AoU→AoU) |
-| External Validation 2 (NHANES→AoU) | **Cross-Cohort External Validation** (NHANES→AoU) |
-
-Script `01_AoU_Master_Pipeline.R` Part 6 has already been updated to print
-this new terminology in its console output.
+```
+├── all_models_clean.R                    # Main logistic regression models (A, B, C, D)
+├── block_analysis_clean.R                # Sequential block entry AUC analysis
+├── forest_plots_clean.R                  # Forest plots for depression and suicidality
+├── descriptive_tables_clean.R            # Descriptive Tables 1 and 2
+├── sex_stratified_clean_FDR.R            # Sex-stratified models with BH FDR correction
+├── suicidality_composite_markers_clean.R # Composite inflammatory marker models
+└── README.md                             # This file
+```
 
 ---
 
-## Still pending (from the project summary, Section 13)
+## File Descriptions
 
-1. Run AoU 5-fold CV + 1000 bootstrap (script exists separately, not
-   included here — `aou_cv_bootstrap_matching_nhanes.R`) and report to Meiling
-2. Re-run class-imbalance weighted sensitivity check on the current
-   primary sample (N=11,457/11,223), not just the old temporal subsample
-3. Resolve/document the "Non-Hispanic Asian" gap in Cross-Cohort External
-   Validation (scripts 04b/05b will print a WARNING listing any dropped terms)
-4. Draft abstract's generalizability narrative
-5. Build final comparison table/figure with captions for reviewers
-6. Send grant package (7 files) to Prof Maupin
-7. Draft manuscript Results section
-8. Update GitHub repo with final scripts/numbers
-9. Verify Model C's fresh `svyglm()` fit (script 03) against any
-   pre-existing Model C in the original NHANES scripts
+### `all_models_clean.R`
+Runs the four main survey-weighted logistic regression models:
+- **Model A:** Demographics + socioeconomic + WBC and NLR
+- **Model B:** Demographics + socioeconomic + individual cell differentials
+- **Model C:** Demographics + socioeconomic + composite markers (SII, SIRI, NLR, PLR, MLR)
+- **Model D:** Suicidality model (depressed subset only)
+
+### `block_analysis_clean.R`
+Sequential block entry analysis quantifying incremental AUC improvement:
+- Block 1: Demographics alone
+- Block 2: + Socioeconomic variables
+- Block 3A: + WBC and NLR
+- Block 3B: + Individual cell differentials
+
+### `forest_plots_clean.R`
+Generates all three forest plots:
+- Figure 1: Depression predictors (Model B)
+- Figure 2: Suicidality predictors (Model D)
+- Supplementary Figure S1: Model A (WBC + NLR specification)
+
+### `descriptive_tables_clean.R`
+Produces weighted descriptive statistics:
+- Table 1: Sample characteristics by depression status
+- Table 2: Sample characteristics by suicidal ideation status (depressed subset)
+
+### `sex_stratified_clean_FDR.R`
+Sex-stratified logistic regression models with Benjamini-Hochberg (BH) False Discovery Rate (FDR) correction applied to all biomarker p-values within each sex × outcome stratum.
+
+### `suicidality_composite_markers_clean.R`
+Evaluates composite inflammatory indices (SII, SIRI, NLR, PLR, MLR) as predictors of suicidal ideation within the depressed subset.
+
+---
+
+## Requirements
+
+### R Version
+R 4.6.0 or later
+
+### Required Packages
+```r
+install.packages(c(
+  "survey",      # Survey-weighted analysis
+  "pROC",        # AUC calculation
+  "ggplot2",     # Forest plots
+  "dplyr",       # Data manipulation
+  "tidyr",       # Data reshaping
+  "haven",       # Reading SAS/SPSS files
+  "nhanesA"      # NHANES data download (optional)
+))
+```
+
+---
+
+## How to Reproduce
+
+1. Download NHANES data from https://wwwn.cdc.gov/nchs/nhanes/ for cycles 2005–2023
+2. Place raw SAS transport (.xpt) files in your working directory
+3. Run scripts in this order:
+   ```
+   1. descriptive_tables_clean.R
+   2. all_models_clean.R
+   3. block_analysis_clean.R
+   4. sex_stratified_clean_FDR.R
+   5. suicidality_composite_markers_clean.R
+   6. forest_plots_clean.R
+   ```
+
+---
+
+## Key Findings
+
+- Socioeconomic variables (income, education, marital status) were the strongest predictors of depression (ΔAUC = +0.123)
+- Inflammatory biomarkers added a smaller but significant increment (ΔAUC = +0.008)
+- Neutrophil count was the only blood cell differential independently associated with depression (OR = 1.08)
+- Sex-stratified analyses revealed differences in the direction of the hemoglobin association after FDR correction
+- No inflammatory or socioeconomic marker reliably predicted suicidal ideation within the depressed subset
+
+---
+
+## Ethics
+
+This project was determined to not constitute human subjects research by the Grand Valley State University (GVSU) Office of Research Compliance and Integrity (Study No. 26-097-H, October 29, 2025). All analyses used publicly available, de-identified NHANES data in accordance with NCHS data use guidelines.
+
+---
+
+## Contact
+
+For questions about the code or analysis, please contact the corresponding author.
